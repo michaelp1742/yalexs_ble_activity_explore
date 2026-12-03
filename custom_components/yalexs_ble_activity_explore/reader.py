@@ -44,6 +44,7 @@ if TYPE_CHECKING:
 
     from . import YaleXSBLEActivityExploreConfigEntry
     from .event import YaleXSBLEActivityExploreEvent
+    from .sensor import YaleXSBLEActivityExploreSensor
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -90,6 +91,7 @@ class LogReader:
         self.device = device
         self._store = store_for(hass, entry.entry_id)
         self._entity: YaleXSBLEActivityExploreEvent | None = None
+        self._sensors: list[YaleXSBLEActivityExploreSensor] = []
         self._line: _StoredLine = {
             "earliest_time": time.time() - FIRST_READ_SPAN,
             "last_line_time": None,
@@ -122,6 +124,19 @@ class LogReader:
         @callback
         def _async_detach() -> None:
             self._entity = None
+
+        return _async_detach
+
+    @callback
+    def async_attach_sensor(
+        self, sensor: YaleXSBLEActivityExploreSensor
+    ) -> Callable[[], None]:
+        """Call sensor with each fired record; return its remover."""
+        self._sensors.append(sensor)
+
+        @callback
+        def _async_detach() -> None:
+            self._sensors.remove(sensor)
 
         return _async_detach
 
@@ -164,7 +179,7 @@ class LogReader:
 
     @callback
     def _async_fire(self, record: LogRecord, backlog: bool, read_time: float) -> None:
-        """For a record in the window, fire its line at the line's time when record_lines is on, then trigger the record entity."""
+        """For a record in the window, fire its line at the line's time when record_lines is on, then trigger the record entity and call the sensors."""
         if (line_time := self._async_line_time(record, read_time)) is None:
             return
         event_type = event_type_for(record)
@@ -196,5 +211,7 @@ class LogReader:
             )
         if self._entity is not None:
             self._entity.async_record(event_type, data, context)
+        for sensor in self._sensors:
+            sensor.async_record(record, data[ATTR_NAME], context)
         self._unsaved = True
         self._store.async_delay_save(self._async_line_saved, SAVE_DELAY)

@@ -16,7 +16,7 @@ from .reader import LogReader, store_for
 if TYPE_CHECKING:
     from homeassistant.components.yalexs_ble import YALEXSBLEConfigEntry
 
-PLATFORMS = [Platform.EVENT]
+PLATFORMS = [Platform.EVENT, Platform.SENSOR]
 
 type YaleXSBLEActivityExploreConfigEntry = ConfigEntry[LogReader | None]
 

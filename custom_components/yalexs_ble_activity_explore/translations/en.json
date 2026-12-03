@@ -59,6 +59,71 @@
           }
         }
       }
+    },
+    "sensor": {
+      "battery_percent": {
+        "name": "Battery"
+      },
+      "battery_voltage": {
+        "name": "Battery voltage"
+      },
+      "door_state": {
+        "name": "Door state",
+        "state": {
+          "unknown_00": "Not initialized",
+          "closed": "Closed",
+          "ajar": "Ajar",
+          "opened": "Opened",
+          "unknown_04": "Undetermined"
+        }
+      },
+      "jam_state": {
+        "name": "Jam state",
+        "state": {
+          "occurs_during_locking": "Jammed while locking",
+          "occurs_during_unlocking": "Jammed while unlocking"
+        }
+      },
+      "keypad_battery": {
+        "name": "Keypad battery"
+      },
+      "lock_state": {
+        "name": "Lock state",
+        "state": {
+          "unknown_00": "Not initialized",
+          "unknown_01": "Calibrating",
+          "unlocking": "Unlocking",
+          "unlocked": "Unlocked",
+          "locking": "Locking",
+          "locked": "Locked",
+          "unknown_06": "Polarity discovery",
+          "jammed": "Jammed",
+          "unlatching": "Unlatching",
+          "unlatched": "Unlatched",
+          "integrated_other_system": "Integrated other system",
+          "securemode": "Secured",
+          "master_code_not_set": "Master code not set",
+          "default_master_code_set": "Default master code set",
+          "lock_not_handed": "Lock not handed",
+          "shabbat_mode": "Shabbat mode",
+          "internal_forced_locked": "Internal forced locked"
+        }
+      },
+      "lock_temperature": {
+        "name": "Temperature"
+      },
+      "operating_mode": {
+        "name": "Operating mode",
+        "state": {
+          "normal": "Normal",
+          "vacation": "Vacation",
+          "privacy": "Privacy",
+          "passage": "Passage"
+        }
+      },
+      "user": {
+        "name": "User"
+      }
     }
   },
   "exceptions": {
