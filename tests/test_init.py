@@ -1,5 +1,6 @@
 """Tests for the Yale Access Bluetooth Activity Explore setup and lifecycle."""
 
+from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
 
@@ -316,3 +317,11 @@ async def test_removing_the_entry_removes_its_store(
     await hass.async_block_till_done()
 
     assert store_key(loaded_entry) not in hass_storage
+
+
+def test_the_integration_ships_its_brand_icon() -> None:
+    """The integration's folder holds the brand icon Home Assistant serves for it."""
+    brand = Path(__file__).parents[1] / "custom_components" / DOMAIN / "brand"
+
+    assert (brand / "icon.png").is_file()
+    assert (brand / "icon@2x.png").is_file()
