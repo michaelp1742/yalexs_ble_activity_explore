@@ -10,6 +10,7 @@ from yalexs_ble_activity_log import Brand, parse_log_event_packet
 
 from custom_components.yalexs_ble_activity_explore.const import (
     CONF_READ_ACTIVITY_LOG,
+    CONF_RECORD_LINES,
     DOMAIN,
     NAMER_PLATFORM,
 )
@@ -162,7 +163,7 @@ async def test_two_entries_collect_the_platforms_once(
         domain=DOMAIN,
         title=FRONT_TITLE,
         data={CONF_ADDRESS: FRONT_ADDRESS},
-        options={CONF_READ_ACTIVITY_LOG: True},
+        options={CONF_READ_ACTIVITY_LOG: True, CONF_RECORD_LINES: True},
         unique_id=FRONT_ADDRESS,
     )
     front_entry.add_to_hass(hass)

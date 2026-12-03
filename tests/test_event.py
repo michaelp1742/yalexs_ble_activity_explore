@@ -424,6 +424,21 @@ async def test_a_matter_events_event_type_is_published_as_record_event_type(
     }
 
 
+@pytest.mark.usefixtures("loaded_entry")
+async def test_a_record_with_no_decoded_field_has_its_bytes_as_raw(
+    owner_entry: MockConfigEntry, record_states: list[State]
+) -> None:
+    """With the brand august, a WifiInfo, which has no decoded field, triggers wifi_info with its raw bytes."""
+    owner_entry.runtime_data.brand = "august"
+    frame = built_frame(0x15)
+
+    await async_deliver(owner_entry, frame)
+
+    data = last_data(record_states)
+    assert data[ATTR_EVENT_TYPE] == "wifi_info"
+    assert data["raw"] == frame.hex()
+
+
 async def test_a_combination_of_credential_type_flags_is_published_as_its_number(
     owner_entry: MockConfigEntry,
     loaded_entry: MockConfigEntry,

@@ -56,6 +56,7 @@ from homeassistant.util.hass_dict import HassKey
 
 from .const import (
     ATTR_BACKLOG,
+    ATTR_ICON,
     ATTR_LOG_TYPE,
     ATTR_NAME,
     ATTR_SERIAL,
@@ -128,6 +129,7 @@ _EVENT_ATTRIBUTES = {
     ATTR_NAME,
     ATTR_DEVICE_ID,
     ATTR_ENTITY_ID,
+    ATTR_ICON,
 }
 
 

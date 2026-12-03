@@ -19,7 +19,7 @@ from homeassistant.helpers.selector import (
 )
 
 from . import async_loaded_owners
-from .const import CONF_READ_ACTIVITY_LOG, DOMAIN
+from .const import CONF_READ_ACTIVITY_LOG, CONF_RECORD_LINES, DOMAIN
 
 
 class YaleXSBLEActivityExploreConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -43,7 +43,7 @@ class YaleXSBLEActivityExploreConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_create_entry(
                 title=self._titles[address],
                 data={CONF_ADDRESS: address},
-                options={CONF_READ_ACTIVITY_LOG: False},
+                options={CONF_READ_ACTIVITY_LOG: False, CONF_RECORD_LINES: True},
             )
 
         current_addresses = self._async_current_ids()
@@ -85,7 +85,7 @@ class OptionsFlowHandler(OptionsFlowWithReload):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Manage the activity option."""
+        """Manage the activity option and the record lines option."""
         if user_input is not None:
             return self.async_create_entry(data=user_input)
 
@@ -96,6 +96,9 @@ class OptionsFlowHandler(OptionsFlowWithReload):
                 {
                     probatio.Required(
                         CONF_READ_ACTIVITY_LOG, default=options[CONF_READ_ACTIVITY_LOG]
+                    ): bool,
+                    probatio.Required(
+                        CONF_RECORD_LINES, default=options[CONF_RECORD_LINES]
                     ): bool,
                 }
             ),

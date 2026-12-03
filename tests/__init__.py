@@ -45,6 +45,7 @@ def with_checksum(frame: str) -> bytes:
 # GetLog replies captured from Yale locks.
 CODE_OPERATION_SLOT_1 = bytes.fromhex("bb2d001d07fc2fe06a1300470b1701000200")
 AUTO_RELOCK_LOCKED = bytes.fromhex("bb2d000e000505007baddd6a2017193f0200")
+DOOR_CLOSED = bytes.fromhex("bb2d00a4205daddd6a010000000000000200")
 END_OF_LOG = bytes.fromhex("bb2d00de800200009aa176a3a8a176a30200")
 # A GetLogError with the dirty bit set, answering a GetLog that raced a record's write.
 END_OF_LOG_DIRTY = bytes.fromhex("bb2d00f0800a0000c542dd6ac542dd6a0200")
@@ -52,6 +53,19 @@ END_OF_LOG_DIRTY = bytes.fromhex("bb2d00f0800a0000c542dd6ac542dd6a0200")
 # A constructed CredentialOperation (0x0E) from a captured one, with the credential
 # type PIN at byte 9, slot 3 at bytes 10 and 11, and the lock unlocked at byte 12.
 PIN_SLOT_3_UNLOCKED = with_checksum("bb2d00000ef3f7e36a0003001337f2160200")
+# PIN_SLOT_3_UNLOCKED with the credential type RF, slot 8, and a credential error.
+RF_SLOT_8_ERROR = with_checksum("bb2d00000ef3f7e36a010800f337f2160200")
+# A constructed KeypadInfo (0x04) from a captured one, with the own time of
+# CODE_OPERATION_SLOT_1.
+KEYPAD_INFO_AT_CODE_OPERATION_SLOT_1 = with_checksum(
+    "bb2d000004fc2fe06ac30000008000000200"
+)
+# AUTO_RELOCK_LOCKED with the lock state secure mode at byte 6.
+AUTO_RELOCK_SECUREMODE = with_checksum("bb2d000000050c007baddd6a2017193f0200")
+# Constructed DoorStateChanged replies (0x20) from a captured one, with the door
+# state at byte 9 ajar, and 0x00.
+DOOR_AJAR = with_checksum("bb2d00002054addd6a020000000000000200")
+DOOR_UNKNOWN = with_checksum("bb2d00002054addd6a000000000000000200")
 
 
 def door_opened_at(time_stamp: int) -> bytes:

@@ -1,4 +1,4 @@
-"""Tests for the Yale Access Bluetooth Activity Explore log reader: the window and the store."""
+"""Tests for the Yale Access Bluetooth Activity Explore log reader: the line's time, the window, and the store."""
 
 from datetime import UTC, datetime
 import logging
@@ -10,13 +10,15 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.yalexs_ble_activity_explore.const import DOMAIN
 from homeassistant.components.event import ATTR_EVENT_TYPE
-from homeassistant.core import HomeAssistant, State
+from homeassistant.core import Event, HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 
 from . import (
     AUTO_RELOCK_LOCKED,
     CODE_OPERATION_SLOT_1,
     ENTITY_ID,
+    KEYPAD_INFO_AT_CODE_OPERATION_SLOT_1,
+    NO_DECODER,
     PIN_SLOT_3_UNLOCKED,
     TITLE,
     async_advance,
@@ -31,6 +33,8 @@ NOW_TIME = int(NOW.timestamp())
 # An earliest time an hour before NOW.
 T = NOW_TIME - 3600
 DAY = 86400
+# The own time of CODE_OPERATION_SLOT_1.
+CODE_OPERATION_SLOT_1_TIME = 1793077244
 
 
 def _fired(states: list[State]) -> list[tuple[str, float, int]]:
@@ -42,6 +46,14 @@ def _fired(states: list[State]) -> list[tuple[str, float, int]]:
             state.attributes["serial"],
         )
         for state in states
+    ]
+
+
+def _lines(events: list[Event]) -> list[tuple[str, float, int]]:
+    """Return the event type, the line's time, and the serial of each record line event."""
+    return [
+        (event.data[ATTR_EVENT_TYPE], event.time_fired_timestamp, event.data["serial"])
+        for event in events
     ]
 
 
@@ -58,6 +70,24 @@ async def _async_setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     """Set up the activity entry."""
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
+
+
+async def test_records_in_one_own_second_are_placed_a_millisecond_apart(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    owner_entry: MockConfigEntry,
+    loaded_entry: MockConfigEntry,
+    record_lines_events: list[Event],
+) -> None:
+    """A KeypadInfo and the CodeOperation read 0.6 s after it in the same own second fire in that order, the second line 1 ms after the first."""
+    await async_deliver(owner_entry, KEYPAD_INFO_AT_CODE_OPERATION_SLOT_1)
+    await async_advance(hass, freezer, 0.6)
+    await async_deliver(owner_entry, CODE_OPERATION_SLOT_1)
+
+    assert _lines(record_lines_events) == [
+        ("keypad_info", CODE_OPERATION_SLOT_1_TIME, 1),
+        ("code_operation", CODE_OPERATION_SLOT_1_TIME + 0.001, 2),
+    ]
 
 
 async def test_a_backlog_record_before_the_last_fired_is_discarded(
@@ -188,6 +218,39 @@ async def test_an_unload_with_no_record_fired_writes_no_store(
 
     assert record_states == []
     assert store_key(loaded_entry) not in hass_storage
+
+
+async def test_a_record_with_no_own_time_follows_the_last_line(
+    freezer: FrozenDateTimeFactory,
+    owner_entry: MockConfigEntry,
+    loaded_entry: MockConfigEntry,
+    record_lines_events: list[Event],
+) -> None:
+    """A record of a log_type the library does not decode is placed 1 ms after the last line and leaves the earliest time where it was."""
+    freezer.move_to(NOW)
+
+    for raw in (door_opened_at(T), NO_DECODER, door_opened_at(T)):
+        await async_deliver(owner_entry, raw)
+
+    assert _lines(record_lines_events) == [
+        ("door_state_changed", T, 1),
+        ("unknown_record", T + 0.001, 2),
+        ("door_state_changed", T + 0.001 + 0.001, 3),
+    ]
+
+
+async def test_a_record_with_no_own_time_and_no_line_is_placed_at_the_read_time(
+    freezer: FrozenDateTimeFactory,
+    owner_entry: MockConfigEntry,
+    loaded_entry: MockConfigEntry,
+    record_lines_events: list[Event],
+) -> None:
+    """A record of a log_type the library does not decode, read with no line before it, is placed at the time it was read."""
+    freezer.move_to(NOW)
+
+    await async_deliver(owner_entry, NO_DECODER)
+
+    assert _lines(record_lines_events) == [("unknown_record", NOW_TIME, 1)]
 
 
 async def test_a_disabled_record_entity_leaves_the_reader_counting_records(

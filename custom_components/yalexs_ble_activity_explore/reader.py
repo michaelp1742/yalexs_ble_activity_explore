@@ -1,6 +1,7 @@
 """The log reader of the Yale Access Bluetooth Activity Explore integration."""
 
 from collections.abc import Callable
+from dataclasses import fields
 import logging
 import time
 from typing import TYPE_CHECKING, TypedDict
@@ -14,8 +15,9 @@ from yalexs_ble_activity_log import (
 )
 
 from homeassistant.components.event import ATTR_EVENT_TYPE
-from homeassistant.const import CONF_ADDRESS
+from homeassistant.const import ATTR_DEVICE_ID, ATTR_ENTITY_ID, CONF_ADDRESS
 from homeassistant.core import Context, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -26,7 +28,16 @@ from .activity import (
     event_type_for,
     record_name,
 )
-from .const import ATTR_NAME, ATTR_RAW, ATTR_SERIAL, DOMAIN
+from .const import (
+    ATTR_ICON,
+    ATTR_NAME,
+    ATTR_RAW,
+    ATTR_SERIAL,
+    CONF_RECORD_LINES,
+    DOMAIN,
+    EVENT_RECORD,
+)
+from .line_icon import line_icon
 
 if TYPE_CHECKING:
     from homeassistant.components.yalexs_ble import YALEXSBLEConfigEntry
@@ -61,7 +72,7 @@ def store_for(hass: HomeAssistant, entry_id: str) -> Store[_StoredLine]:
 
 
 class LogReader:
-    """Trigger the record entity for each record of the lock's log that falls in the window."""
+    """Fire a logbook line and trigger the record entity for each record of the lock's log that falls in the window."""
 
     def __init__(
         self,
@@ -75,6 +86,7 @@ class LogReader:
         self._owner = owner
         self._title = entry.title
         self._address: str = entry.data[CONF_ADDRESS]
+        self._record_lines: bool = entry.options[CONF_RECORD_LINES]
         self.device = device
         self._store = store_for(hass, entry.entry_id)
         self._entity: YaleXSBLEActivityExploreEvent | None = None
@@ -152,19 +164,37 @@ class LogReader:
 
     @callback
     def _async_fire(self, record: LogRecord, backlog: bool, read_time: float) -> None:
-        """Trigger the record entity with the record's data when the record falls in the window."""
+        """For a record in the window, fire its line at the line's time when record_lines is on, then trigger the record entity."""
         if (line_time := self._async_line_time(record, read_time)) is None:
             return
         event_type = event_type_for(record)
         data = attributes_for(record, backlog)
         data[ATTR_NAME] = record_name(self._hass, self._address, record)
-        if event_type == EVENT_TYPE_UNKNOWN_RECORD:
+        # A record with no decoded field has its bytes as its only data.
+        if event_type == EVENT_TYPE_UNKNOWN_RECORD or len(fields(record)) == 1:
             data[ATTR_RAW] = record.raw.hex()
         self._line["last_line_time"] = line_time
         self._line["serial"] += 1
         data[ATTR_SERIAL] = self._line["serial"]
         data[ATTR_EVENT_TYPE] = event_type
+        context = Context()
+        if self._record_lines:
+            event_data = {
+                **data,
+                ATTR_ICON: line_icon(record),
+                ATTR_DEVICE_ID: self.device.id,
+            }
+            # The logbook finds the line for the record entity by the entity_id in the event's data.
+            if (
+                entity_id := er.async_get(self._hass).async_get_entity_id(
+                    "event", DOMAIN, f"{self._address}_record"
+                )
+            ) is not None:
+                event_data[ATTR_ENTITY_ID] = entity_id
+            self._hass.bus.async_fire(
+                EVENT_RECORD, event_data, context=context, time_fired=line_time
+            )
         if self._entity is not None:
-            self._entity.async_record(event_type, data, Context())
+            self._entity.async_record(event_type, data, context)
         self._unsaved = True
         self._store.async_delay_save(self._async_line_saved, SAVE_DELAY)

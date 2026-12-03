@@ -70,10 +70,12 @@
     "step": {
       "init": {
         "data": {
-          "read_activity_log": "Publish the lock's activity"
+          "read_activity_log": "Publish the lock's activity",
+          "record_lines": "Record lines"
         },
         "data_description": {
-          "read_activity_log": "Home Assistant reads each record off the lock. A record it reads never reaches the Yale Home or August app's activity feed or the cloud."
+          "read_activity_log": "Home Assistant reads each record off the lock. A record it reads never reaches the Yale Home or August app's activity feed or the cloud.",
+          "record_lines": "A logbook line for each record, with the record's decoded fields."
         }
       }
     }

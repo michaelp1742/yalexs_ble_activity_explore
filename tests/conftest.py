@@ -9,6 +9,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     MockModule,
+    async_capture_events,
     mock_config_flow,
     mock_integration,
     mock_platform,
@@ -17,7 +18,9 @@ from yalexs_ble import PushLock
 
 from custom_components.yalexs_ble_activity_explore.const import (
     CONF_READ_ACTIVITY_LOG,
+    CONF_RECORD_LINES,
     DOMAIN,
+    EVENT_RECORD,
     OWNER_DOMAIN,
 )
 from homeassistant.config_entries import ConfigEntry, ConfigFlow
@@ -79,6 +82,12 @@ def read_activity_log() -> bool:
 
 
 @pytest.fixture
+def record_lines() -> bool:
+    """Return the record_lines option of the activity entry."""
+    return True
+
+
+@pytest.fixture
 def stored_line() -> dict[str, Any] | None:
     """Return the activity entry's store at its setup, or None for nothing stored."""
     # An earliest time of 0 puts no captured or constructed reply before the
@@ -91,6 +100,7 @@ def config_entry(
     hass: HomeAssistant,
     hass_storage: dict[str, Any],
     read_activity_log: bool,
+    record_lines: bool,
     stored_line: dict[str, Any] | None,
 ) -> MockConfigEntry:
     """Return the activity entry for the lock, not yet set up, with stored_line in its store."""
@@ -98,13 +108,22 @@ def config_entry(
         domain=DOMAIN,
         title=TITLE,
         data={CONF_ADDRESS: ADDRESS},
-        options={CONF_READ_ACTIVITY_LOG: read_activity_log},
+        options={
+            CONF_READ_ACTIVITY_LOG: read_activity_log,
+            CONF_RECORD_LINES: record_lines,
+        },
         unique_id=ADDRESS,
     )
     entry.add_to_hass(hass)
     if stored_line is not None:
         hass_storage[store_key(entry)] = {"version": 1, "data": stored_line}
     return entry
+
+
+@pytest.fixture
+def record_lines_events(hass: HomeAssistant) -> list[Event]:
+    """Return the record line events fired from now on."""
+    return async_capture_events(hass, EVENT_RECORD)
 
 
 @pytest.fixture
