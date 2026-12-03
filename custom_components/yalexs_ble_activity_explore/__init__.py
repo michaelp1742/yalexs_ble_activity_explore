@@ -1,4 +1,4 @@
-"""The Yale Access Bluetooth Activity integration."""
+"""The Yale Access Bluetooth Activity Explore integration."""
 
 from typing import TYPE_CHECKING
 
@@ -10,7 +10,6 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.start import async_at_started
 
 from .activity import async_collect_namers
-from .clock import LockClock
 from .const import CONF_READ_ACTIVITY_LOG, DOMAIN, OWNER_DOMAIN
 from .reader import LogReader, store_for
 
@@ -19,7 +18,7 @@ if TYPE_CHECKING:
 
 PLATFORMS = [Platform.EVENT]
 
-type YaleXSBLEActivityConfigEntry = ConfigEntry[LogReader | None]
+type YaleXSBLEActivityExploreConfigEntry = ConfigEntry[LogReader | None]
 
 
 @callback
@@ -32,7 +31,7 @@ def async_loaded_owners(hass: HomeAssistant) -> dict[str, YALEXSBLEConfigEntry]:
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: YaleXSBLEActivityConfigEntry
+    hass: HomeAssistant, entry: YaleXSBLEActivityExploreConfigEntry
 ) -> bool:
     """Set up the entry, which runs nothing while its option is off."""
     if not entry.options[CONF_READ_ACTIVITY_LOG]:
@@ -50,17 +49,20 @@ async def async_setup_entry(
         connections={(dr.CONNECTION_BLUETOOTH, lock.address)},
         name=entry.title,
     )
-    clock = LockClock(hass, entry, lock)
-    reader = LogReader(hass, entry, owner, device, clock)
+    reader = LogReader(hass, entry, owner, device)
     await reader.async_load()
     entry.runtime_data = reader
     entry.async_on_unload(reader.async_save)
-    entry.async_on_unload(async_at_started(hass, reader.async_started))
-    # The Yale Home and August apps set the clock before they read the log, so the
-    # clock starts before the reader registers.
-    await clock.async_start()
-    entry.async_on_unload(clock.async_stop)
-    entry.async_on_unload(lock.register_log_record_callback(reader.async_log_record))
+
+    # At the start, yalexs_ble_activity registers first and drains the lock's backlog.
+    @callback
+    def _async_register(hass: HomeAssistant) -> None:
+        """Register the reader's callback on the lock."""
+        entry.async_on_unload(
+            lock.register_log_record_callback(reader.async_log_record)
+        )
+
+    entry.async_on_unload(async_at_started(hass, _async_register))
 
     reload_scheduled = False
 
@@ -81,7 +83,7 @@ async def async_setup_entry(
 
 
 async def async_unload_entry(
-    hass: HomeAssistant, entry: YaleXSBLEActivityConfigEntry
+    hass: HomeAssistant, entry: YaleXSBLEActivityExploreConfigEntry
 ) -> bool:
     """Unload a config entry."""
     if entry.runtime_data is None:
@@ -92,7 +94,7 @@ async def async_unload_entry(
 
 
 async def async_remove_entry(
-    hass: HomeAssistant, entry: YaleXSBLEActivityConfigEntry
+    hass: HomeAssistant, entry: YaleXSBLEActivityExploreConfigEntry
 ) -> None:
     """Remove the entry's store."""
     await store_for(hass, entry.entry_id).async_remove()

@@ -1,4 +1,4 @@
-"""The log reader of the Yale Access Bluetooth Activity integration."""
+"""The log reader of the Yale Access Bluetooth Activity Explore integration."""
 
 from collections.abc import Callable
 import logging
@@ -14,34 +14,25 @@ from yalexs_ble_activity_log import (
 )
 
 from homeassistant.components.event import ATTR_EVENT_TYPE
-from homeassistant.components.lock import DOMAIN as LOCK_DOMAIN
-from homeassistant.const import ATTR_DEVICE_ID, ATTR_ENTITY_ID, CONF_ADDRESS
+from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import Context, HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .activity import activity_for, attributes_for, record_name
-from .clock import LockClock
-from .const import (
-    ATTR_NAME,
-    ATTR_RAW,
-    ATTR_SERIAL,
-    ATTR_SOURCE,
-    CONF_LOCK_MODEL,
-    DOMAIN,
-    EVENT_LOG_RECORD,
+from .activity import (
     EVENT_TYPE_UNKNOWN_RECORD,
-    OWNER_DOMAIN,
+    attributes_for,
+    event_type_for,
+    record_name,
 )
-from .models import LOCK_MODELS
+from .const import ATTR_NAME, ATTR_RAW, ATTR_SERIAL, DOMAIN
 
 if TYPE_CHECKING:
     from homeassistant.components.yalexs_ble import YALEXSBLEConfigEntry
 
-    from . import YaleXSBLEActivityConfigEntry
-    from .event import YaleXSBLEActivityEvent
+    from . import YaleXSBLEActivityExploreConfigEntry
+    from .event import YaleXSBLEActivityExploreEvent
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -70,30 +61,23 @@ def store_for(hass: HomeAssistant, entry_id: str) -> Store[_StoredLine]:
 
 
 class LogReader:
-    """Fire one log record event for each record of the lock's log, at the record's own time."""
+    """Trigger the record entity for each record of the lock's log that falls in the window."""
 
     def __init__(
         self,
         hass: HomeAssistant,
-        entry: YaleXSBLEActivityConfigEntry,
+        entry: YaleXSBLEActivityExploreConfigEntry,
         owner: YALEXSBLEConfigEntry,
         device: DeviceEntry,
-        clock: LockClock,
     ) -> None:
         """Initialize the reader of one entry's lock, whose entry of core's yalexs_ble is owner."""
         self._hass = hass
         self._owner = owner
         self._title = entry.title
         self._address: str = entry.data[CONF_ADDRESS]
-        models = {model.key: model for model in LOCK_MODELS}
-        # A stored key that no row has, such as one a later release removed, takes the
-        # row for any other lock.
-        self._model = models.get(entry.options[CONF_LOCK_MODEL], models["other"])
         self.device = device
-        self._clock = clock
         self._store = store_for(hass, entry.entry_id)
-        self._held: list[tuple[LogRecord, bool, float]] | None = []
-        self._entity: YaleXSBLEActivityEvent | None = None
+        self._entity: YaleXSBLEActivityExploreEvent | None = None
         self._line: _StoredLine = {
             "earliest_time": time.time() - FIRST_READ_SPAN,
             "last_line_time": None,
@@ -119,7 +103,7 @@ class LogReader:
         return self._line
 
     @callback
-    def async_attach(self, entity: YaleXSBLEActivityEvent) -> Callable[[], None]:
+    def async_attach(self, entity: YaleXSBLEActivityExploreEvent) -> Callable[[], None]:
         """Trigger entity for each fired record; return its remover."""
         self._entity = entity
 
@@ -129,15 +113,6 @@ class LogReader:
 
         return _async_detach
 
-    @callback
-    def async_started(self, hass: HomeAssistant) -> None:
-        """Fire the records held until Home Assistant started, in the order read."""
-        held, self._held = self._held, None
-        if TYPE_CHECKING:
-            assert held is not None
-        for record, backlog, read_time in held:
-            self._async_fire(record, backlog, read_time)
-
     def _brand(self) -> Brand:
         """Return the brand that the runtime data of core's entry holds now, else Brand.YALE."""
         # The runtime data of core's entry may have no brand, and the records are then decoded in Yale's numbering.
@@ -146,21 +121,11 @@ class LogReader:
         return Brand(brand)
 
     async def async_log_record(self, read: LogRead) -> None:
-        """Fire the record's log record event, or hold it until Home Assistant has started; give a GetLogError to the clock."""
-        read_time = read.times.reply_received
-        backlog = read.backlog
+        """Decode the read's record and fire it; a GetLogError fires nothing."""
         record = parse_log_event_packet(read.reply, self._brand())
         if isinstance(record, GetLogError):
-            self._clock.async_sample(record)
             return
-        self._clock.async_record_read(read.times)
-        if self._held is not None:
-            # The credential integrations' entries and this one load in any order, so
-            # a record read while Home Assistant starts waits until every entry loaded
-            # at the start can name it.
-            self._held.append((record, backlog, read_time))
-            return
-        self._async_fire(record, backlog, read_time)
+        self._async_fire(record, read.backlog, read.times.reply_received)
 
     @callback
     def _async_line_time(self, record: LogRecord, read_time: float) -> float | None:
@@ -187,34 +152,19 @@ class LogReader:
 
     @callback
     def _async_fire(self, record: LogRecord, backlog: bool, read_time: float) -> None:
-        """Fire the record's log record event at its line's time, and its entity event."""
+        """Trigger the record entity with the record's data when the record falls in the window."""
         if (line_time := self._async_line_time(record, read_time)) is None:
             return
-        activity = activity_for(record, self._model)
+        event_type = event_type_for(record)
         data = attributes_for(record, backlog)
         data[ATTR_NAME] = record_name(self._hass, self._address, record)
-        if activity.event_type == EVENT_TYPE_UNKNOWN_RECORD:
+        if event_type == EVENT_TYPE_UNKNOWN_RECORD:
             data[ATTR_RAW] = record.raw.hex()
         self._line["last_line_time"] = line_time
         self._line["serial"] += 1
         data[ATTR_SERIAL] = self._line["serial"]
-        data[ATTR_EVENT_TYPE] = activity.event_type
-        if activity.source is not None:
-            data[ATTR_SOURCE] = activity.source
-        event_data = {**data, ATTR_DEVICE_ID: self.device.id}
-        # The logbook finds the record for the lock entity by the entity_id in the
-        # event's data.
-        if (
-            lock_entity_id := er.async_get(self._hass).async_get_entity_id(
-                LOCK_DOMAIN, OWNER_DOMAIN, self._owner.runtime_data.lock.address
-            )
-        ) is not None:
-            event_data[ATTR_ENTITY_ID] = lock_entity_id
-        context = Context()
-        self._hass.bus.async_fire(
-            EVENT_LOG_RECORD, event_data, context=context, time_fired=line_time
-        )
+        data[ATTR_EVENT_TYPE] = event_type
         if self._entity is not None:
-            self._entity.async_record(activity.event_type, data, context)
+            self._entity.async_record(event_type, data, Context())
         self._unsaved = True
         self._store.async_delay_save(self._async_line_saved, SAVE_DELAY)

@@ -1,0 +1,81 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "This lock is already set up in this integration.",
+      "already_in_progress": "This lock is already being set up in this integration.",
+      "no_locks": "No lock is available. A lock is listed when Yale Access Bluetooth has loaded it and this integration has no entry for it yet."
+    },
+    "step": {
+      "user": {
+        "data": {
+          "address": "Lock"
+        }
+      }
+    }
+  },
+  "entity": {
+    "event": {
+      "record": {
+        "name": "Record",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "accessory_event": "Accessory event",
+              "all_codes_deleted": "All codes deleted",
+              "battery_info": "Battery info",
+              "bcm_test": "BCM test",
+              "bulk_operation": "Bulk operation",
+              "code_added": "Code added",
+              "code_added_v2": "Code added v2",
+              "code_deleted": "Code deleted",
+              "code_deleted_v2": "Code deleted v2",
+              "code_operation": "Code operation",
+              "credential_added": "Credential added",
+              "credential_deleted": "Credential deleted",
+              "credential_operation": "Credential operation",
+              "dialog_reboot": "Dialog reboot",
+              "door_state_changed": "Door state changed",
+              "dps_info": "DPS info",
+              "factory_reset": "Factory reset",
+              "homekey_operation": "Homekey operation",
+              "invalid_credential_entry": "Invalid credential entry",
+              "keypad_close": "Keypad close",
+              "keypad_info": "Keypad info",
+              "keypad_open": "Keypad open",
+              "keypad_wrong_code": "Keypad wrong code",
+              "local_event_notification": "Local event notification",
+              "lock_deadbolt_jam": "Lock deadbolt jam",
+              "lock_operating_mode": "Lock operating mode",
+              "lock_operation": "Lock operation",
+              "lock_operation_blame": "Lock operation blame",
+              "matter_event": "Matter event",
+              "matter_message": "Matter message",
+              "out_of_schedule_credential": "Out of schedule credential",
+              "product_message": "Product message",
+              "tamper": "Tamper",
+              "unknown_record": "Unknown record",
+              "wifi_info": "Wi-Fi info"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "owner_not_loaded": {
+      "message": "Yale Access Bluetooth has not loaded this lock"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "read_activity_log": "Publish the lock's activity"
+        },
+        "data_description": {
+          "read_activity_log": "Home Assistant reads each record off the lock. A record it reads never reaches the Yale Home or August app's activity feed or the cloud."
+        }
+      }
+    }
+  }
+}

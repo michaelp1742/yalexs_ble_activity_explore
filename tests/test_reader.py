@@ -1,31 +1,26 @@
-"""Tests for the Yale Access Bluetooth Activity log reader: the line's time, the window, and the store."""
+"""Tests for the Yale Access Bluetooth Activity Explore log reader: the window and the store."""
 
 from datetime import UTC, datetime
 import logging
 from typing import Any
-from unittest.mock import Mock, call
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
-from yalexs_ble_activity_log import Brand, CodeOperation, parse_log_event_packet
 
-from custom_components.yalexs_ble_activity.const import DOMAIN
+from custom_components.yalexs_ble_activity_explore.const import DOMAIN
 from homeassistant.components.event import ATTR_EVENT_TYPE
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
-from homeassistant.core import CoreState, Event, HomeAssistant
+from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import entity_registry as er
 
 from . import (
-    ADDRESS,
     AUTO_RELOCK_LOCKED,
     CODE_OPERATION_SLOT_1,
-    KEYPAD_INFO_AT_CODE_OPERATION_SLOT_1,
-    NO_DECODER,
+    ENTITY_ID,
     PIN_SLOT_3_UNLOCKED,
     TITLE,
     async_advance,
     async_deliver,
-    async_setup_platform,
     door_opened_at,
     store_key,
 )
@@ -36,15 +31,17 @@ NOW_TIME = int(NOW.timestamp())
 # An earliest time an hour before NOW.
 T = NOW_TIME - 3600
 DAY = 86400
-# The own time of CODE_OPERATION_SLOT_1.
-CODE_OPERATION_SLOT_1_TIME = 1793077244
 
 
-def _lines(events: list[Event]) -> list[tuple[str, float, int]]:
-    """Return the event type, the line's time, and the serial of each log record event."""
+def _fired(states: list[State]) -> list[tuple[str, float, int]]:
+    """Return the event type, the record's own time, and the serial of each record the entity was triggered with."""
     return [
-        (event.data[ATTR_EVENT_TYPE], event.time_fired_timestamp, event.data["serial"])
-        for event in events
+        (
+            state.attributes[ATTR_EVENT_TYPE],
+            datetime.fromisoformat(state.attributes["timestamp"]).timestamp(),
+            state.attributes["serial"],
+        )
+        for state in states
     ]
 
 
@@ -63,36 +60,15 @@ async def _async_setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     await hass.async_block_till_done()
 
 
-async def test_records_in_one_own_second_are_placed_a_millisecond_apart(
-    hass: HomeAssistant,
-    freezer: FrozenDateTimeFactory,
-    owner_entry: MockConfigEntry,
-    loaded_entry: MockConfigEntry,
-    log_records: list[Event],
-) -> None:
-    """A KeypadInfo and the CodeOperation read 0.6 s after it in the same own second fire in that order, the second line 1 ms after the first."""
-    await async_deliver(owner_entry, KEYPAD_INFO_AT_CODE_OPERATION_SLOT_1)
-    await async_advance(hass, freezer, 0.6)
-    await async_deliver(owner_entry, CODE_OPERATION_SLOT_1)
-
-    keypad_info, pin = log_records
-    assert keypad_info.data[ATTR_EVENT_TYPE] == "keypad_info"
-    assert keypad_info.data["battery_level"] == 195
-    assert keypad_info.data["stats"] == 0x80000000
-    assert (pin.data[ATTR_EVENT_TYPE], pin.data["source"]) == ("unlocked", "pin")
-    assert keypad_info.time_fired_timestamp == CODE_OPERATION_SLOT_1_TIME
-    assert pin.time_fired_timestamp == keypad_info.time_fired_timestamp + 0.001
-
-
 async def test_a_backlog_record_before_the_last_fired_is_discarded(
     hass: HomeAssistant,
     caplog: pytest.LogCaptureFixture,
     freezer: FrozenDateTimeFactory,
     owner_entry: MockConfigEntry,
     loaded_entry: MockConfigEntry,
-    log_records: list[Event],
+    record_states: list[State],
 ) -> None:
-    """Of three backlog records, the second older than the first, the first and third fire at their own times with the next two serials, and the second is logged at debug."""
+    """Of three backlog records, the second older than the first, the first and third fire with the next two serials, and the second is logged at debug."""
     freezer.move_to(NOW)
     caplog.set_level(logging.DEBUG, logger=LOGGER)
 
@@ -101,15 +77,15 @@ async def test_a_backlog_record_before_the_last_fired_is_discarded(
 
     assert [
         (
-            event.data["source"],
-            event.time_fired.isoformat(),
-            event.data["backlog"],
-            event.data["serial"],
+            state.attributes[ATTR_EVENT_TYPE],
+            state.attributes["timestamp"],
+            state.attributes["backlog"],
+            state.attributes["serial"],
         )
-        for event in log_records
+        for state in record_states
     ] == [
-        ("pin", "2026-10-27T05:00:44+00:00", True, 1),
-        ("pin", "2026-10-30T01:50:43+00:00", True, 2),
+        ("code_operation", "2026-10-27T05:00:44+00:00", True, 1),
+        ("credential_operation", "2026-10-30T01:50:43+00:00", True, 2),
     ]
     assert _discards(caplog) == [
         f"{TITLE}: discarded LockOperation at 2026-10-25T07:19:23+00:00, outside the "
@@ -126,19 +102,19 @@ async def test_the_window_runs_from_the_earliest_time_to_ten_seconds_ahead(
     freezer: FrozenDateTimeFactory,
     owner_entry: MockConfigEntry,
     loaded_entry: MockConfigEntry,
-    log_records: list[Event],
+    record_states: list[State],
 ) -> None:
-    """A record at the earliest time fires after the stored line, one before it or more than 10 s ahead of now is discarded, and only a fired record takes a serial."""
+    """A record at the earliest time fires, one before it or more than 10 s ahead of now is discarded, and only a fired record takes a serial."""
     freezer.move_to(NOW)
     caplog.set_level(logging.DEBUG, logger=LOGGER)
 
     for own_time in (T, T + 3, T - 1, NOW_TIME + 9, NOW_TIME + 11):
         await async_deliver(owner_entry, door_opened_at(own_time))
 
-    assert _lines(log_records) == [
-        ("door_opened", T + 0.001 + 0.001, 6),
-        ("door_opened", T + 3, 7),
-        ("door_opened", NOW_TIME + 9, 8),
+    assert _fired(record_states) == [
+        ("door_state_changed", T, 6),
+        ("door_state_changed", T + 3, 7),
+        ("door_state_changed", NOW_TIME + 9, 8),
     ]
     assert len(_discards(caplog)) == 2
 
@@ -149,16 +125,16 @@ async def test_a_first_read_takes_the_records_of_the_last_day(
     freezer: FrozenDateTimeFactory,
     owner_entry: MockConfigEntry,
     config_entry: MockConfigEntry,
-    log_records: list[Event],
+    record_states: list[State],
 ) -> None:
-    """With nothing stored, a backlog record 25 hours old is discarded and one 23 hours old fires at its own time."""
+    """With nothing stored, a backlog record 25 hours old is discarded and one 23 hours old fires."""
     freezer.move_to(NOW)
     await _async_setup(hass, config_entry)
 
     for own_time in (NOW_TIME - DAY - 3600, NOW_TIME - DAY + 3600):
         await async_deliver(owner_entry, door_opened_at(own_time), backlog=True)
 
-    assert _lines(log_records) == [("door_opened", NOW_TIME - DAY + 3600, 1)]
+    assert _fired(record_states) == [("door_state_changed", NOW_TIME - DAY + 3600, 1)]
 
 
 async def test_the_store_holds_the_window_across_a_restart(
@@ -167,7 +143,7 @@ async def test_the_store_holds_the_window_across_a_restart(
     freezer: FrozenDateTimeFactory,
     owner_entry: MockConfigEntry,
     loaded_entry: MockConfigEntry,
-    log_records: list[Event],
+    record_states: list[State],
 ) -> None:
     """The store is written a second after a fired record and at the unload, and the next setup reads back the earliest time, the last line's time, and the serial."""
     freezer.move_to(NOW)
@@ -193,10 +169,10 @@ async def test_the_store_holds_the_window_across_a_restart(
     await async_deliver(owner_entry, door_opened_at(T - 1))
     await async_deliver(owner_entry, door_opened_at(T))
 
-    assert _lines(log_records) == [
-        ("door_opened", T, 1),
-        ("door_opened", T + 0.001, 2),
-        ("door_opened", T + 0.001 + 0.001, 3),
+    assert _fired(record_states) == [
+        ("door_state_changed", T, 1),
+        ("door_state_changed", T, 2),
+        ("door_state_changed", T, 3),
     ]
 
 
@@ -205,85 +181,31 @@ async def test_an_unload_with_no_record_fired_writes_no_store(
     hass: HomeAssistant,
     hass_storage: dict[str, Any],
     loaded_entry: MockConfigEntry,
-    log_records: list[Event],
+    record_states: list[State],
 ) -> None:
     """An entry that fired no record writes no store at its unload."""
     assert await hass.config_entries.async_unload(loaded_entry.entry_id)
 
-    assert log_records == []
+    assert record_states == []
     assert store_key(loaded_entry) not in hass_storage
 
 
-async def test_a_record_with_no_own_time_follows_the_last_line(
-    freezer: FrozenDateTimeFactory,
-    owner_entry: MockConfigEntry,
-    loaded_entry: MockConfigEntry,
-    log_records: list[Event],
-) -> None:
-    """A record of a log_type the library does not decode is placed 1 ms after the last line and leaves the earliest time where it was."""
-    freezer.move_to(NOW)
-
-    for raw in (door_opened_at(T), NO_DECODER, door_opened_at(T)):
-        await async_deliver(owner_entry, raw)
-
-    assert _lines(log_records) == [
-        ("door_opened", T, 1),
-        ("unknown_record", T + 0.001, 2),
-        ("door_opened", T + 0.001 + 0.001, 3),
-    ]
-
-
-async def test_a_record_with_no_own_time_and_no_line_is_placed_at_the_read_time(
-    freezer: FrozenDateTimeFactory,
-    owner_entry: MockConfigEntry,
-    loaded_entry: MockConfigEntry,
-    log_records: list[Event],
-) -> None:
-    """A record of a log_type the library does not decode, read with no line before it, is placed at the time it was read."""
-    freezer.move_to(NOW)
-
-    await async_deliver(owner_entry, NO_DECODER)
-
-    assert _lines(log_records) == [("unknown_record", NOW_TIME, 1)]
-
-
-async def test_records_read_at_a_start_fire_once_home_assistant_has_started(
+async def test_a_disabled_record_entity_leaves_the_reader_counting_records(
     hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    entity_registry: er.EntityRegistry,
     owner_entry: MockConfigEntry,
-    config_entry: MockConfigEntry,
-    log_records: list[Event],
+    loaded_entry: MockConfigEntry,
 ) -> None:
-    """Records read before Home Assistant has started fire once it has, in the order read, at their own times, and named by a platform collected meanwhile."""
-    hass.set_state(CoreState.starting)
-    await _async_setup(hass, config_entry)
-
-    await async_deliver(owner_entry, AUTO_RELOCK_LOCKED, backlog=True)
-    await async_deliver(owner_entry, CODE_OPERATION_SLOT_1, backlog=True)
-    namer = Mock(
-        side_effect=lambda hass, address, record: (
-            "Michael" if isinstance(record, CodeOperation) else None
-        )
+    """With the record entity disabled, the reader still takes a record's serial and stores it, and the entity has no state."""
+    entity_registry.async_update_entity(
+        ENTITY_ID, disabled_by=er.RegistryEntryDisabler.USER
     )
-    await async_setup_platform(hass, "keypad", async_record_name=namer)
-    assert log_records == []
-
-    hass.set_state(CoreState.running)
-    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    assert await hass.config_entries.async_reload(loaded_entry.entry_id)
     await hass.async_block_till_done()
 
-    assert [
-        (
-            event.data["source"],
-            event.data.get("name"),
-            event.data["backlog"],
-            event.time_fired.isoformat(),
-        )
-        for event in log_records
-    ] == [
-        ("auto_lock", None, True, "2026-10-25T07:19:23+00:00"),
-        ("pin", "Michael", True, "2026-10-27T05:00:44+00:00"),
-    ]
-    assert namer.call_args_list == [
-        call(hass, ADDRESS, parse_log_event_packet(AUTO_RELOCK_LOCKED, Brand.YALE)),
-        call(hass, ADDRESS, parse_log_event_packet(CODE_OPERATION_SLOT_1, Brand.YALE)),
-    ]
+    await async_deliver(owner_entry, CODE_OPERATION_SLOT_1)
+
+    assert hass.states.get(ENTITY_ID) is None
+    assert await hass.config_entries.async_unload(loaded_entry.entry_id)
+    assert hass_storage[store_key(loaded_entry)]["data"]["serial"] == 1

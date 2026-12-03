@@ -1,0 +1,11 @@
+{
+  "domain": "yalexs_ble_activity_explore",
+  "name": "Yale Access Bluetooth Activity Explore",
+  "codeowners": ["@michaelp1742"],
+  "config_flow": true,
+  "dependencies": ["yalexs_ble"],
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "requirements": ["yalexs-ble-activity-log"],
+  "version": "0.1.0"
+}

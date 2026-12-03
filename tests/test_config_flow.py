@@ -1,38 +1,21 @@
-"""Tests for the Yale Access Bluetooth Activity config flow."""
+"""Tests for the Yale Access Bluetooth Activity Explore config flow."""
 
 from typing import Any
 
-from freezegun.api import FrozenDateTimeFactory
-import probatio
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.yalexs_ble_activity.const import (
-    CONF_LOCK_MODEL,
+from custom_components.yalexs_ble_activity_explore.const import (
     CONF_READ_ACTIVITY_LOG,
     DOMAIN,
     OWNER_DOMAIN,
 )
-from custom_components.yalexs_ble_activity.models import LOCK_MODELS
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.const import CONF_ADDRESS
-from homeassistant.core import Event, HomeAssistant
+from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
-from . import (
-    ADDRESS,
-    CODE_OPERATION_SLOT_FFEE,
-    FRONT_ADDRESS,
-    FRONT_TITLE,
-    TITLE,
-    async_deliver,
-    async_setup_owner,
-    last_data,
-)
-
-LOCK_MODEL_OPTIONS = [
-    {"value": model.key, "label": model.name} for model in LOCK_MODELS
-]
+from . import ADDRESS, FRONT_ADDRESS, FRONT_TITLE, TITLE, async_setup_owner
 
 
 def _listed_locks(result: dict[str, Any]) -> list[dict[str, str]]:
@@ -40,10 +23,8 @@ def _listed_locks(result: dict[str, Any]) -> list[dict[str, str]]:
     return result["data_schema"].schema[CONF_ADDRESS].config["options"]
 
 
-async def test_user_flow_adds_each_loaded_lock_once_with_its_model(
-    hass: HomeAssistant,
-) -> None:
-    """Each loaded lock gets one entry with the model picked, and none left aborts."""
+async def test_user_flow_adds_each_loaded_lock_once(hass: HomeAssistant) -> None:
+    """Each loaded lock gets one entry with the option off, and none left aborts."""
     await async_setup_owner(hass)
     await async_setup_owner(hass, FRONT_ADDRESS, FRONT_TITLE)
 
@@ -59,24 +40,10 @@ async def test_user_flow_adds_each_loaded_lock_once_with_its_model(
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_ADDRESS: ADDRESS}
     )
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "model"
-    (field,) = result["data_schema"].schema
-    assert field.default is probatio.UNDEFINED
-    selector = result["data_schema"].schema[field]
-    assert selector.config["options"] == LOCK_MODEL_OPTIONS
-    assert selector.config["mode"] == "dropdown"
-
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_LOCK_MODEL: "unity"}
-    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == TITLE
     assert result["data"] == {CONF_ADDRESS: ADDRESS}
-    assert result["options"] == {
-        CONF_READ_ACTIVITY_LOG: False,
-        CONF_LOCK_MODEL: "unity",
-    }
+    assert result["options"] == {CONF_READ_ACTIVITY_LOG: False}
     assert result["result"].unique_id == ADDRESS
 
     result = await hass.config_entries.flow.async_init(
@@ -86,10 +53,8 @@ async def test_user_flow_adds_each_loaded_lock_once_with_its_model(
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_ADDRESS: FRONT_ADDRESS}
     )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_LOCK_MODEL: "other"}
-    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == FRONT_TITLE
 
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}
@@ -115,23 +80,10 @@ async def test_user_flow_lists_only_loaded_locks(hass: HomeAssistant) -> None:
     assert _listed_locks(result) == [{"value": ADDRESS, "label": TITLE}]
 
 
-@pytest.mark.parametrize(
-    ("first_inputs", "reason"),
-    [
-        pytest.param(
-            [{CONF_ADDRESS: ADDRESS}, {CONF_LOCK_MODEL: "unity"}],
-            "already_configured",
-            id="entry added",
-        ),
-        pytest.param(
-            [{CONF_ADDRESS: ADDRESS}], "already_in_progress", id="at the model"
-        ),
-    ],
-)
 async def test_user_flow_aborts_for_a_lock_another_flow_took(
-    hass: HomeAssistant, first_inputs: list[dict[str, str]], reason: str
+    hass: HomeAssistant,
 ) -> None:
-    """A flow submitted after another flow took the lock aborts."""
+    """A flow submitted after another flow added an entry for the lock aborts."""
     await async_setup_owner(hass)
     first = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}
@@ -139,15 +91,16 @@ async def test_user_flow_aborts_for_a_lock_another_flow_took(
     second = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}
     )
-    for user_input in first_inputs:
-        await hass.config_entries.flow.async_configure(first["flow_id"], user_input)
+    await hass.config_entries.flow.async_configure(
+        first["flow_id"], {CONF_ADDRESS: ADDRESS}
+    )
 
     result = await hass.config_entries.flow.async_configure(
         second["flow_id"], {CONF_ADDRESS: ADDRESS}
     )
 
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == reason
+    assert result["reason"] == "already_configured"
 
 
 @pytest.mark.parametrize("read_activity_log", [False])
@@ -159,56 +112,18 @@ async def test_options_flow_turns_the_option_on_and_reloads(
     assert config_entry.runtime_data is None
 
     result = await hass.config_entries.options.async_init(config_entry.entry_id)
-    read_field, lock_model_field = result["data_schema"].schema
+    (read_field,) = result["data_schema"].schema
+    assert read_field == CONF_READ_ACTIVITY_LOG
     assert read_field.default() is False
-    assert lock_model_field.default() == "unity"
-    selector = result["data_schema"].schema[lock_model_field]
-    assert selector.config["options"] == LOCK_MODEL_OPTIONS
-    assert selector.config["mode"] == "dropdown"
 
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {CONF_READ_ACTIVITY_LOG: True, CONF_LOCK_MODEL: "doorman_classic"},
+        result["flow_id"], {CONF_READ_ACTIVITY_LOG: True}
     )
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert config_entry.options == {
-        CONF_READ_ACTIVITY_LOG: True,
-        CONF_LOCK_MODEL: "doorman_classic",
-    }
+    assert config_entry.options == {CONF_READ_ACTIVITY_LOG: True}
     assert config_entry.state is ConfigEntryState.LOADED
     owner_entry.runtime_data.lock.register_log_record_callback.assert_called_once_with(
         config_entry.runtime_data.async_log_record
     )
-
-
-async def test_options_flow_model_change_reloads_with_the_new_row(
-    hass: HomeAssistant,
-    freezer: FrozenDateTimeFactory,
-    owner_entry: MockConfigEntry,
-    config_entry: MockConfigEntry,
-    log_records: list[Event],
-) -> None:
-    """A change of the lock model reloads the entry, whose reader then reads the new row."""
-    # The own time of CODE_OPERATION_SLOT_FFEE is in 2056.
-    freezer.move_to("2057-01-01T00:00:00+00:00")
-    assert await hass.config_entries.async_setup(config_entry.entry_id)
-    await hass.async_block_till_done()
-    await async_deliver(owner_entry, CODE_OPERATION_SLOT_FFEE)
-    assert last_data(log_records)["source"] == "master_code"
-
-    result = await hass.config_entries.options.async_init(config_entry.entry_id)
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {CONF_READ_ACTIVITY_LOG: True, CONF_LOCK_MODEL: "doorman_classic"},
-    )
-    await hass.async_block_till_done()
-
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert config_entry.state is ConfigEntryState.LOADED
-    owner_entry.runtime_data.lock.register_log_record_callback.return_value.assert_called_once_with()
-    await async_deliver(owner_entry, CODE_OPERATION_SLOT_FFEE)
-    data = last_data(log_records)
-    assert data["source"] == "pin"
-    assert data["slot"] == 0xFFEE
