@@ -315,6 +315,20 @@ async def test_each_sensor_is_on_the_integrations_device(
         assert entry.device_id == device.id
 
 
+async def test_only_the_battery_voltage_has_a_display_precision(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry
+) -> None:
+    """The battery voltage shows three decimal places, and no other sensor has a display precision."""
+    registry = er.async_get(hass)
+
+    for description in SENSORS:
+        entry = registry.async_get(_entity_id(hass, description.key))
+        assert entry is not None
+        assert entry.options.get("sensor", {}).get("suggested_display_precision") == (
+            3 if description.key == "battery_voltage" else None
+        )
+
+
 def test_the_translations_name_each_sensor_and_each_enum_member() -> None:
     """Each key has a name, and each enum sensor's states are its enumeration's members in state form."""
     sensors = json.loads(
