@@ -11,5 +11,5 @@
   "requirements": [
     "yalexs-ble-activity-log @ https://github.com/michaelp1742/yalexs-ble-activity-log/releases/download/v0.2.0/yalexs_ble_activity_log-0.2.0-py3-none-any.whl"
   ],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }
