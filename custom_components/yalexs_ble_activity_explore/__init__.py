@@ -32,11 +32,11 @@ def async_loaded_owners(hass: HomeAssistant) -> dict[str, YALEXSBLEConfigEntry]:
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: YaleXSBLEActivityExploreConfigEntry
-) -> bool:
+) -> None:
     """Set up the entry, which runs nothing while its option is off."""
     if not entry.options[CONF_READ_ACTIVITY_LOG]:
         entry.runtime_data = None
-        return True
+        return
     if (owner := async_loaded_owners(hass).get(entry.data[CONF_ADDRESS])) is None:
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN, translation_key="owner_not_loaded"
@@ -79,18 +79,17 @@ async def async_setup_entry(
 
     entry.async_on_unload(owner.async_on_state_change(_async_owner_changed))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    return True
 
 
 async def async_unload_entry(
     hass: HomeAssistant, entry: YaleXSBLEActivityExploreConfigEntry
-) -> bool:
+) -> None:
     """Unload a config entry."""
     if entry.runtime_data is None:
         # Setup forwarded no platform. The option is not checked here: the options
         # flow stores its new value before the reload that runs this unload.
-        return True
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+        return
+    await hass.config_entries.async_unload_platforms_or_raise(entry, PLATFORMS)
 
 
 async def async_remove_entry(
