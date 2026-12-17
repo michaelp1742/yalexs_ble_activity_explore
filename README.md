@@ -4,10 +4,24 @@ A custom integration that shows each record of a Yale or August lock's activity 
 
 It can run beside `yalexs_ble_activity`. Like `yalexs_ble_activity`, it receives the records that yalexs-ble reads from the lock. A record read in Home Assistant never reaches the Yale Home or August app's activity feed or the cloud.
 
+## Installation
+
+With [HACS](https://hacs.xyz/):
+
+1. In HACS, open the menu at the top right and pick **Custom repositories**.
+2. Add `https://github.com/michaelp1742/yalexs_ble_activity_explore` with the type **Integration**.
+3. Find **Yale Access Bluetooth Activity Explore** in HACS, download it, and restart Home Assistant.
+
+Without HACS, copy `custom_components/yalexs_ble_activity_explore` into the `custom_components` folder of your Home Assistant configuration, then restart Home Assistant.
+
+This integration installs `yalexs-ble-activity-log` 0.2.0, which decodes the lock's log records, from the wheel of its pre-release `v0.2.0`.
+
+Both ways need yalexs-ble build 4, installed in the Python environment that Home Assistant runs in from `https://github.com/michaelp1742/yalexs-ble/releases/download/test-build-20261216-b4/yalexs_ble-10.0.0%2Bbuild4.g72cbedee-py3-none-any.whl`. At each start, Home Assistant installs the yalexs-ble version that Yale Access Bluetooth pins, in place of any other. Build 4 stays installed across restarts with [ha-yalexs-ble](https://github.com/Yale-Libs/ha-yalexs-ble), Yale Access Bluetooth as a custom integration whose requirement admits build 4, or when Home Assistant runs with `--skip-pip-packages yalexs-ble`.
+
 ## Setup
 
 1. Set up the lock in Yale Access Bluetooth (`yalexs_ble`).
-2. Install this integration by copying its `custom_components/yalexs_ble_activity_explore` folder into your configuration's `custom_components` folder, and restart Home Assistant.
+2. Install this integration, as [Installation](#installation) says.
 3. Add Yale Access Bluetooth Activity Explore and pick the lock. Each lock gets one entry.
 4. In the entry's options, turn on **Publish the lock's activity**. It is off when the entry is added, and the integration reads nothing while it is off. The integration's device and entities appear once it is on.
 

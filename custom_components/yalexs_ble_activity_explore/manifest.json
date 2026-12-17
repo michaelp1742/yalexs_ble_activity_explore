@@ -4,8 +4,12 @@
   "codeowners": ["@michaelp1742"],
   "config_flow": true,
   "dependencies": ["yalexs_ble"],
+  "documentation": "https://github.com/michaelp1742/yalexs_ble_activity_explore",
   "integration_type": "device",
   "iot_class": "local_push",
-  "requirements": ["yalexs-ble-activity-log"],
+  "issue_tracker": "https://github.com/michaelp1742/yalexs_ble_activity_explore/issues",
+  "requirements": [
+    "yalexs-ble-activity-log @ https://github.com/michaelp1742/yalexs-ble-activity-log/releases/download/v0.2.0/yalexs_ble_activity_log-0.2.0-py3-none-any.whl"
+  ],
   "version": "0.1.0"
 }
