@@ -1,9 +1,9 @@
 pytest-homeassistant==2026.12.0
-# The yalexs-ble requirement is this commit of the local clone's local-test-build
-# branch, so it resolves only on this machine.
-yalexs-ble @ git+file:///home/michael/projects/home-assistant/yalexs-ble@f3890133c346255b6de9ff9ff686b369835f7d0d
-# The yalexs-ble-activity-log requirement is this commit of the local clone's main
-# branch, so it resolves only on this machine.
-yalexs-ble-activity-log @ git+file:///home/michael/projects/home-assistant/yalexs-ble-activity-log@758cc8cce51c4abb339fb5d16fb1fb39e266ade5
+# Installs the wheel of yalexs-ble's pre-release test-build-20261216-b4, build 4,
+# built from commit 72cbedee.
+yalexs-ble @ https://github.com/michaelp1742/yalexs-ble/releases/download/test-build-20261216-b4/yalexs_ble-10.0.0%2Bbuild4.g72cbedee-py3-none-any.whl
+# Installs the wheel of yalexs-ble-activity-log's pre-release v0.2.0, built from
+# commit 55045a5.
+yalexs-ble-activity-log @ https://github.com/michaelp1742/yalexs-ble-activity-log/releases/download/v0.2.0/yalexs_ble_activity_log-0.2.0-py3-none-any.whl
 mypy==2.4.0
 pre-commit==4.2.0
