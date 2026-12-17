@@ -6,7 +6,7 @@ from typing import Any
 from unittest.mock import Mock
 
 from freezegun.api import FrozenDateTimeFactory
-from pytest_homeassistant_custom_component.common import (
+from pytest_homeassistant.common import (
     MockConfigEntry,
     MockModule,
     async_fire_time_changed_exact,

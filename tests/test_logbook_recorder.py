@@ -3,11 +3,9 @@
 from unittest.mock import Mock
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.components.recorder.common import (
-    async_wait_recording_done,
-)
-from pytest_homeassistant_custom_component.typing import WebSocketGenerator
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.components.recorder.common import async_wait_recording_done
+from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.yalexs_ble_activity_explore.const import DOMAIN, EVENT_RECORD
 from homeassistant.core import Event, HomeAssistant
@@ -29,11 +27,9 @@ MESSAGE = (
 )
 
 
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(
-    recorder_db_url: str, auto_enable_custom_integrations: None
-) -> None:
-    """Prepare the test database before the conftest's fixture creates hass."""
+@pytest.fixture
+def mock_recorder_before_hass(recorder_db_url: str) -> None:
+    """Prepare the test database before hass is created."""
 
 
 @pytest.mark.usefixtures("recorder_mock")

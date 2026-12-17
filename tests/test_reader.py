@@ -6,7 +6,7 @@ from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.yalexs_ble_activity_explore.const import DOMAIN
 from homeassistant.components.event import ATTR_EVENT_TYPE

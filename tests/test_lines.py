@@ -1,7 +1,7 @@
 """Tests for the record line event of the Yale Access Bluetooth Activity Explore integration."""
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.yalexs_ble_activity_explore.const import EVENT_RECORD
 from homeassistant.const import EVENT_STATE_CHANGED
